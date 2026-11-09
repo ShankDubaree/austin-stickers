@@ -32,6 +32,8 @@ import { daysOfWeek } from "./week.js";
  * stickers — so every push (incl. the prize log) started failing.
  * Each week packs into "BBBBBBB.PPPPPPP": per day a base-16 flag digit
  * (1=brush am, 2=brush pm, 4=sleep, 8=homework) and a base-36 poop count.
+ * Optional 3rd segment ".MMMMMMM" = mouthwash per day (1=am, 2=pm). It is
+ * omitted when the week has no mouthwash, so old codes decode as 0 mouthwash.
  */
 const KEEP_WEEKS = 6;
 const KEEP_PRIZES = 12;
@@ -40,6 +42,7 @@ function encWeek(weekKey, w) {
   const days = daysOfWeek(weekKey);
   let flags = "";
   let poop = "";
+  let mouth = "";
   for (const d of days) {
     const b = (w.brush && w.brush[d.key]) || {};
     let f = 0;
@@ -50,13 +53,15 @@ function encWeek(weekKey, w) {
     flags += f.toString(16);
     const c = (w.poop && w.poop[d.key] && w.poop[d.key].count) || 0;
     poop += Math.min(35, c).toString(36);
+    const m = (w.mouth && w.mouth[d.key]) || {};
+    mouth += String((m.am ? 1 : 0) | (m.pm ? 2 : 0));
   }
-  return flags + "." + poop;
+  return flags + "." + poop + (/[1-3]/.test(mouth) ? "." + mouth : "");
 }
 
 function decWeek(weekKey, str) {
-  const w = { brush: {}, poop: {}, homework: {}, sleep: {} };
-  const [flags = "", poop = ""] = String(str || "").split(".");
+  const w = { brush: {}, mouth: {}, poop: {}, homework: {}, sleep: {} };
+  const [flags = "", poop = "", mouth = ""] = String(str || "").split(".");
   daysOfWeek(weekKey).forEach((d, i) => {
     const f = parseInt(flags[i] || "0", 16) || 0;
     if (f & 3) w.brush[d.key] = { ...(f & 1 ? { am: true } : {}), ...(f & 2 ? { pm: true } : {}) };
@@ -64,6 +69,8 @@ function decWeek(weekKey, str) {
     if (f & 8) w.homework[d.key] = true;
     const c = parseInt(poop[i] || "0", 36) || 0;
     if (c) w.poop[d.key] = { count: c };
+    const m = parseInt(mouth[i] || "0", 10) || 0;
+    if (m & 3) w.mouth[d.key] = { ...(m & 1 ? { am: true } : {}), ...(m & 2 ? { pm: true } : {}) };
   });
   return w;
 }

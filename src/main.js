@@ -11,6 +11,8 @@ import {
   emptyState,
   ensureWeek,
   hasBrush,
+  hasMouth,
+  setMouth,
   setBrush,
   poopCount,
   addPoop,
@@ -469,6 +471,19 @@ function kidHtml() {
     </section>
 
     <section class="card category">
+      <h2><span class="ico">🐳</span> Mouthwash</h2>
+      <p class="hint">Swish after brushing — morning and evening</p>
+      <div class="grid brush-grid">
+        <div class="corner"></div>
+        ${days.map((d) => `<div class="day-h ${d.key === today ? "today" : ""}">${d.name}</div>`).join("")}
+        <div class="slot-label">AM</div>
+        ${days.map((d) => slotCell(hasMouth(week, d.key, "am"), "mouth", d.key, "am")).join("")}
+        <div class="slot-label">PM</div>
+        ${days.map((d) => slotCell(hasMouth(week, d.key, "pm"), "mouth", d.key, "pm")).join("")}
+      </div>
+    </section>
+
+    <section class="card category">
       <h2><span class="ico">🚽</span> Toilet</h2>
       <p class="hint">As needed — a sea creature when it happens</p>
       <div class="row-slots">
@@ -600,6 +615,8 @@ function adminHtml() {
         ${awardRow("sleep", "🛏️ Sleep in own bed", hasSleep(week, today))}
         ${awardRow("brush-am", "🪥 Brush Teeth — morning", hasBrush(week, today, "am"))}
         ${awardRow("brush-pm", "🪥 Brush Teeth — evening", hasBrush(week, today, "pm"))}
+        ${awardRow("mouth-am", "🐳 Mouthwash — morning", hasMouth(week, today, "am"))}
+        ${awardRow("mouth-pm", "🐳 Mouthwash — evening", hasMouth(week, today, "pm"))}
         ${poopRow(poopCount(week, today))}
         ${isSchoolNight(today) ? awardRow("homework", "📚 Homework", hasHomework(week, today)) : `<p class="hint">No homework slot tonight (weekend / Friday).</p>`}
       </div>
@@ -614,6 +631,8 @@ function adminHtml() {
             <button type="button" class="chip ${hasSleep(week, d.key) ? "on" : ""}" data-act="toggle-sleep" data-day="${d.key}">Own bed</button>
             <button type="button" class="chip ${hasBrush(week, d.key, "am") ? "on" : ""}" data-act="toggle-brush" data-day="${d.key}" data-slot="am">AM brush</button>
             <button type="button" class="chip ${hasBrush(week, d.key, "pm") ? "on" : ""}" data-act="toggle-brush" data-day="${d.key}" data-slot="pm">PM brush</button>
+            <button type="button" class="chip ${hasMouth(week, d.key, "am") ? "on" : ""}" data-act="toggle-mouth" data-day="${d.key}" data-slot="am">AM mouthwash</button>
+            <button type="button" class="chip ${hasMouth(week, d.key, "pm") ? "on" : ""}" data-act="toggle-mouth" data-day="${d.key}" data-slot="pm">PM mouthwash</button>
             <div class="poop-mini">
               <button type="button" class="chip" data-act="poop-add" data-day="${d.key}">Toilet +</button>
               <span class="mini-count">${poopCount(week, d.key) ? "×" + poopCount(week, d.key) : "—"}</span>
@@ -746,6 +765,8 @@ function bindAdmin() {
       let did = false;
       if (id === "brush-am") { setBrush(w, today, "am", give); did = give; }
       else if (id === "brush-pm") { setBrush(w, today, "pm", give); did = give; }
+      else if (id === "mouth-am") { setMouth(w, today, "am", give); did = give; }
+      else if (id === "mouth-pm") { setMouth(w, today, "pm", give); did = give; }
       else if (id === "sleep") { setSleep(w, today, give); did = give; }
       else if (id === "homework") { setHomework(w, today, give); did = give; }
       else if (id === "poop") {
@@ -768,6 +789,11 @@ function bindAdmin() {
         const slot = btn.getAttribute("data-slot");
         const on = !hasBrush(w, day, slot);
         setBrush(w, day, slot, on);
+        did = on;
+      } else if (act === "toggle-mouth") {
+        const slot = btn.getAttribute("data-slot");
+        const on = !hasMouth(w, day, slot);
+        setMouth(w, day, slot, on);
         did = on;
       } else if (act === "toggle-sleep") {
         const on = !hasSleep(w, day);

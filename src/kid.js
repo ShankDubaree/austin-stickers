@@ -12,6 +12,7 @@ import {
   emptyState,
   ensureWeek,
   hasBrush,
+  hasMouth,
   poopCount,
   hasHomework,
   hasSleep,
@@ -375,6 +376,19 @@ function render() {
         ${days.map((d) => slotCell(hasBrush(week, d.key, "am"), "brush", d.key, "am")).join("")}
         <div class="slot-label">PM</div>
         ${days.map((d) => slotCell(hasBrush(week, d.key, "pm"), "brush", d.key, "pm")).join("")}
+      </div>
+    </section>
+
+    <section class="card category">
+      <h2><span class="ico">🐳</span> Mouthwash</h2>
+      <p class="hint">Swish after brushing — morning and evening</p>
+      <div class="grid brush-grid">
+        <div class="corner"></div>
+        ${days.map((d) => `<div class="day-h ${d.key === today ? "today" : ""}">${d.name}</div>`).join("")}
+        <div class="slot-label">AM</div>
+        ${days.map((d) => slotCell(hasMouth(week, d.key, "am"), "mouth", d.key, "am")).join("")}
+        <div class="slot-label">PM</div>
+        ${days.map((d) => slotCell(hasMouth(week, d.key, "pm"), "mouth", d.key, "pm")).join("")}
       </div>
     </section>
 

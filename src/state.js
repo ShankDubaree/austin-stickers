@@ -147,10 +147,11 @@ export function mergeRemote(local, remote) {
 
 export function ensureWeek(state, weekKey) {
   if (!state.weeks[weekKey]) {
-    state.weeks[weekKey] = { brush: {}, poop: {}, homework: {}, sleep: {} };
+    state.weeks[weekKey] = { brush: {}, mouth: {}, poop: {}, homework: {}, sleep: {} };
   } else {
     const w = state.weeks[weekKey];
     w.brush = w.brush || {};
+    w.mouth = w.mouth || {};
     w.poop = w.poop || {};
     w.homework = w.homework || {};
     w.sleep = w.sleep || {};
@@ -169,6 +170,21 @@ export function setBrush(week, dateKey, slot, on) {
   else {
     delete week.brush[dateKey][slot];
     if (!Object.keys(week.brush[dateKey]).length) delete week.brush[dateKey];
+  }
+}
+
+/** Mouthwash slot: am | pm (same pattern as Brush Teeth). */
+export function hasMouth(week, dateKey, slot) {
+  return !!(week.mouth && week.mouth[dateKey] && week.mouth[dateKey][slot]);
+}
+
+export function setMouth(week, dateKey, slot, on) {
+  week.mouth = week.mouth || {};
+  week.mouth[dateKey] = week.mouth[dateKey] || {};
+  if (on) week.mouth[dateKey][slot] = true;
+  else {
+    delete week.mouth[dateKey][slot];
+    if (!Object.keys(week.mouth[dateKey]).length) delete week.mouth[dateKey];
   }
 }
 
@@ -226,11 +242,15 @@ export function randomFamilyCode() {
 
 export { isSchoolNight };
 
-/** Count every awarded sticker slot this week (brush AM/PM, sleep, homework, each poop). */
+/** Count every awarded sticker slot this week (brush AM/PM, mouthwash AM/PM, sleep, homework, each poop). */
 export function weekStickerTotal(week) {
   if (!week) return 0;
   let n = 0;
   for (const day of Object.values(week.brush || {})) {
+    if (day?.am) n += 1;
+    if (day?.pm) n += 1;
+  }
+  for (const day of Object.values(week.mouth || {})) {
     if (day?.am) n += 1;
     if (day?.pm) n += 1;
   }
