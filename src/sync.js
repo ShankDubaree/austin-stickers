@@ -99,6 +99,15 @@ export function encodeState(state) {
   const out = { v: 2, pin: state.pin, u: state.updatedAt, w: weeks, p: prizes };
   if (resets) out.r = resets;
   if (state.muteSound === false) out.m = 0;
+  const bonus = state.prizeBonus;
+  const bonusAlreadyWon =
+    bonus &&
+    (Array.isArray(state.prizes) ? state.prizes : []).some(
+      (pr) => pr && pr.week === bonus.week
+    );
+  if (bonus && bonus.week && !bonusAlreadyWon) {
+    out.b = `${bonus.week}|${atNum(bonus.at).toString(36)}`;
+  }
   return out;
 }
 
@@ -119,6 +128,17 @@ export function decodeState(data) {
     const [k, v] = s.split("|");
     prizeResets[k] = parseInt(v, 36) || 0;
   });
+  let prizeBonus = null;
+  if (data.b) {
+    const [week, at] = String(data.b).split("|");
+    if (week) {
+      prizeBonus = {
+        week,
+        bonus: true,
+        at: new Date(parseInt(at, 36) || 0).toISOString(),
+      };
+    }
+  }
   return {
     v: 1,
     pin: data.pin,
@@ -126,6 +146,7 @@ export function decodeState(data) {
     weeks,
     prizes,
     prizeResets,
+    prizeBonus,
     muteSound: data.m === 0 ? false : true,
   };
 }

@@ -38,14 +38,18 @@ import {
   creatureForSlot,
 } from "./sea.js";
 import {
-  PRIZES,
   prizeForWeek,
-  addPrize,
-  pickRandomPrize,
-  prizeIndex,
   mergePrizes,
   wheelCardHtml,
   animateWheelSpin,
+  resolveSpin,
+  applySpinDecision,
+  bonusPendingForWeek,
+  readPendingSpin,
+  writePendingSpin,
+  clearPendingSpin,
+  applyPendingSpin,
+  remoteHasPending,
 } from "./prize.js";
 
 const app = document.querySelector("#app");
@@ -61,53 +65,19 @@ let lastSpinPrize = null;
 let retryTimer = null;
 let retryDelay = 0;
 
-/* ---- Pending spin persistence (localStorage + cookie fallback) ---- */
-const PENDING_KEY = "austin-stickers-spin";
 function readPending() {
-  let raw = null;
-  try { raw = localStorage.getItem(PENDING_KEY); } catch { /* ignore */ }
-  if (!raw) {
-    try {
-      const m = String(document.cookie || "").match(/(?:^|;\s*)austin-spin=([^;]*)/);
-      if (m) raw = decodeURIComponent(m[1]);
-    } catch { /* ignore */ }
-  }
-  if (!raw) return null;
-  try {
-    const p = JSON.parse(raw);
-    return p && p.week && p.prize ? p : null;
-  } catch { return null; }
+  return readPendingSpin();
 }
 function writePending(p) {
-  const raw = JSON.stringify(p);
-  try { localStorage.setItem(PENDING_KEY, raw); } catch { /* ignore */ }
-  try {
-    document.cookie = `austin-spin=${encodeURIComponent(raw)}; Path=/austin-stickers/; Max-Age=${60 * 60 * 24 * 14}; SameSite=Lax`;
-  } catch { /* ignore */ }
+  writePendingSpin(p);
 }
 function clearPending() {
-  try { localStorage.removeItem(PENDING_KEY); } catch { /* ignore */ }
-  try { document.cookie = "austin-spin=; Path=/austin-stickers/; Max-Age=0; SameSite=Lax"; } catch { /* ignore */ }
+  clearPendingSpin();
 }
-/** Fold a locally-saved spin into state so the wheel stays locked. */
 function applyPending() {
-  const p = readPending();
-  if (!p) return null;
-  if (p.week !== thisWeekKey()) {
-    // old week: keep only until it's confirmed remotely
-  }
-  const resets = state.prizeResets || {};
-  if (resets[p.week] && resets[p.week] >= Date.parse(p.at)) {
-    clearPending(); // Dad reset after this spin
-    return null;
-  }
-  state.prizes = mergePrizes(state.prizes, [p], resets);
-  return p;
+  return applyPendingSpin(state);
 }
-function remoteHasPending(remote, p) {
-  const list = (remote && Array.isArray(remote.prizes)) ? remote.prizes : [];
-  return list.some((x) => x && x.week === p.week && x.prize === p.prize);
-}
+
 
 function qs() {
   try {
@@ -239,6 +209,11 @@ function applyRemote(remote, id) {
     else schedulePush(true);
   }
   if (state.familyCode) cacheFamilyState(state.familyCode, state);
+  if (spinning) {
+    syncStatus = "ok";
+    syncError = "";
+    return;
+  }
   if (state.updatedAt !== before || id) {
     syncStatus = "ok";
     syncError = "";
@@ -279,8 +254,7 @@ async function pushPrizeOnly() {
   const p = readPending();
   try {
     syncStatus = "syncing";
-    render();
-    // Pull first so we only add the prize log on top of Dad's latest stickers.
+    // Pull first so we only add the prize log (or bonus flag) on top of Dad's latest stickers.
     const fresh = await pullByRemoteId(state.remoteId);
     if (fresh && fresh.state) state = { ...mergeRemote(state, fresh.state), remoteId: state.remoteId };
     applyPending();
@@ -290,9 +264,11 @@ async function pushPrizeOnly() {
         ...base,
         prizes: state.prizes,
         prizeResets: state.prizeResets || base.prizeResets || {},
+        prizeBonus: state.prizeBonus,
       });
     }
-    clearPending();
+    // Keep a mid-bonus pending across reloads until a final prize is confirmed.
+    if (!p || p.prize) clearPending();
     retryDelay = 0;
     cacheFamilyState(state.familyCode, state);
     syncStatus = "ok";
@@ -303,7 +279,7 @@ async function pushPrizeOnly() {
     retryDelay = Math.min(retryDelay ? retryDelay * 2 : 10000, 10 * 60 * 1000);
     schedulePush(false);
   }
-  render();
+  if (!spinning) render();
 }
 
 function render() {
@@ -327,6 +303,7 @@ function render() {
   const total = weekStickerTotal(week);
   const unlocked = total >= WEEK_TARGET;
   const result = prizeForWeek(state, viewWeek);
+  const bonusPending = !result && bonusPendingForWeek(state, viewWeek);
   const recent = Array.isArray(state.prizes) ? state.prizes : [];
 
   app.innerHTML = `
@@ -348,8 +325,9 @@ function render() {
       total,
       target: WEEK_TARGET,
       weekKey: viewWeek,
-      result: result || (lastSpinPrize ? { prize: lastSpinPrize, week: viewWeek } : null),
+      result: result || (lastSpinPrize && !spinning ? { prize: lastSpinPrize, week: viewWeek } : null),
       spinning,
+      bonusPending,
       recentWins: recent,
       showSpinButton: true,
     })}
@@ -428,6 +406,22 @@ function render() {
   bindWheel();
 }
 
+function hideSpinButton() {
+  const btn = document.getElementById("btn-spin");
+  if (btn) {
+    btn.disabled = true;
+    btn.setAttribute("hidden", "hidden");
+  }
+  const status = document.querySelector(".wheel-card .wheel-result, .wheel-card .hint");
+  if (status && status.parentElement) {
+    const p = document.createElement("p");
+    p.className = "wheel-result spinning-msg";
+    p.setAttribute("role", "status");
+    p.textContent = "Spinning…";
+    status.replaceWith(p);
+  }
+}
+
 function bindWheel() {
   const btn = document.getElementById("btn-spin");
   if (!btn) return;
@@ -438,23 +432,27 @@ function bindWheel() {
     if (weekStickerTotal(week) < WEEK_TARGET) return;
     if (prizeForWeek(state, viewWeek)) return;
 
-    const prize = pickRandomPrize();
-    lastSpinPrize = prize;
-    spinning = true;
-    // Lock + persist BEFORE the animation so a reload/crash can't re-spin.
+    const decision = resolveSpin(state, viewWeek);
+    if (decision.kind === "locked") return;
+
     const at = new Date().toISOString();
-    writePending({ week: viewWeek, prize, at });
-    addPrize(state, viewWeek, prize);
-    state.prizes = state.prizes.map((x) => (x.week === viewWeek ? { ...x, at } : x));
+    const pending = applySpinDecision(state, viewWeek, decision, at);
+    if (pending) writePending(pending);
+    lastSpinPrize = decision.kind === "win" ? decision.prize : null;
+    spinning = true;
     cacheFamilyState(state.familyCode, state);
-    render();
+    hideSpinButton();
 
     const wheelEl = document.getElementById("prize-wheel");
-    animateWheelSpin(wheelEl, prizeIndex(prize), async () => {
+    animateWheelSpin(wheelEl, decision.landIndex, async () => {
       spinning = false;
       celebrate();
-      await pushPrizeOnly();
-      lastSpinPrize = null;
+      if (decision.kind === "win") {
+        await pushPrizeOnly();
+        lastSpinPrize = null;
+      } else {
+        schedulePush(true);
+      }
       render();
     });
   });

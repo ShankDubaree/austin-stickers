@@ -47,18 +47,22 @@ import {
 } from "./sea.js";
 import {
   prizeForWeek,
-  addPrize,
   clearPrizeForWeek,
-  pickRandomPrize,
-  prizeIndex,
   wheelCardHtml,
   animateWheelSpin,
+  resolveSpin,
+  applySpinDecision,
+  bonusPendingForWeek,
+  writePendingSpin,
+  clearPendingSpin,
+  applyPendingSpin,
 } from "./prize.js";
 
 const app = document.querySelector("#app");
 const celebrateEl = document.querySelector("#celebrate");
 
 let state = loadLocal();
+applyPendingSpin(state);
 let viewWeek = thisWeekKey();
 let mode = "boot"; // boot | kid | pin | admin | setup
 let pinDigits = "";
@@ -69,6 +73,7 @@ let setupError = "";
 let joinCode = "";
 let stopPoll = null;
 let pushTimer = null;
+let kidSpinning = false;
 
 /** Read family code from ?family= or #family= (uppercase). */
 function familyCodeFromUrl() {
@@ -432,6 +437,7 @@ function kidHtml() {
 
     ${(() => {
       const result = prizeForWeek(state, viewWeek);
+      const bonusPending = !result && bonusPendingForWeek(state, viewWeek);
       const recent = Array.isArray(state.prizes) ? state.prizes : [];
       return wheelCardHtml({
         unlocked: total >= WEEK_TARGET,
@@ -439,7 +445,8 @@ function kidHtml() {
         target: WEEK_TARGET,
         weekKey: viewWeek,
         result,
-        spinning: false,
+        spinning: kidSpinning,
+        bonusPending,
         recentWins: recent,
         showSpinButton: true,
       });
@@ -518,8 +525,6 @@ function kidHtml() {
 }
 
 
-let kidSpinning = false;
-
 function bindKid() {
   document.getElementById("btn-parent")?.addEventListener("click", () => {
     pinDigits = "";
@@ -534,17 +539,24 @@ function bindKid() {
     const week = ensureWeek(state, weekKey);
     if (weekStickerTotal(week) < WEEK_TARGET) return;
     if (prizeForWeek(state, weekKey)) return;
-    const prize = pickRandomPrize();
+
+    const decision = resolveSpin(state, weekKey);
+    if (decision.kind === "locked") return;
+
+    const at = new Date().toISOString();
+    const pending = applySpinDecision(state, weekKey, decision, at);
+    if (pending) writePendingSpin(pending);
     kidSpinning = true;
-    // Re-render with spinning state via temporary flag in wheel — simplify: animate then commit
     const wheelEl = document.getElementById("prize-wheel");
     const btn = document.getElementById("btn-spin");
-    if (btn) btn.disabled = true;
-    animateWheelSpin(wheelEl, prizeIndex(prize), () => {
-      addPrize(state, weekKey, prize);
-      touch();
+    if (btn) {
+      btn.disabled = true;
+      btn.setAttribute("hidden", "hidden");
+    }
+    animateWheelSpin(wheelEl, decision.landIndex, () => {
       kidSpinning = false;
       celebrate();
+      touch();
       render();
     });
   });
@@ -656,8 +668,9 @@ function adminHtml() {
     <section class="card">
       <h2>Prize log</h2>
       ${prizeLogAdminHtml()}
+      ${bonusPendingForWeek(state, thisWeekKey()) ? `<p class="hint"><strong>Austin landed on Spin again</strong> and still has his bonus spin this week. Reset will cancel that too.</p>` : ""}
       <button type="button" class="btn ghost" id="btn-reset-spin">Reset this week’s spin</button>
-      <p class="hint">Lets Austin spin again this week if needed. Does not change sticker counts.</p>
+      <p class="hint">Lets Austin spin again this week if needed. Also clears a pending “spin again” bonus. Does not change sticker counts.</p>
     </section>
 
     <section class="card">
@@ -732,12 +745,13 @@ function bindAdmin() {
 
   document.getElementById("btn-reset-spin")?.addEventListener("click", () => {
     const weekKey = thisWeekKey();
-    if (!prizeForWeek(state, weekKey)) {
+    if (!prizeForWeek(state, weekKey) && !bonusPendingForWeek(state, weekKey)) {
       alert("No spin logged for this week yet.");
       return;
     }
     if (!confirm("Reset this week’s prize spin so Austin can spin again?")) return;
     clearPrizeForWeek(state, weekKey);
+    clearPendingSpin();
     touch();
     render();
   });

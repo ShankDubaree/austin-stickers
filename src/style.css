@@ -685,8 +685,7 @@ button {
   transform: rotate(0deg);
 }
 .wheel.spinning {
-  transition: transform 4.2s cubic-bezier(0.12, 0.75, 0.12, 1);
-  transform: rotate(var(--spin-end, 1440deg));
+  /* JS sets transform + transition so older Silk actually animates. */
 }
 .wheel-segs {
   list-style: none;
@@ -727,6 +726,10 @@ button {
   max-width: 72px;
   line-height: 1.15;
 }
+.wheel-seg.long span {
+  font-size: 0.62rem;
+  max-width: 78px;
+}
 .wheel-hub {
   position: absolute;
   inset: 38%;
@@ -754,6 +757,22 @@ button {
   color: var(--gold);
   margin: 8px 0 0;
   animation: pop-in 0.45s ease;
+}
+.wheel-result.bonus-result {
+  font-size: 1.28rem;
+  letter-spacing: 0.01em;
+  text-shadow: 0 0 16px rgba(244, 211, 94, 0.55);
+  animation: pop-in 0.45s ease, bonus-pulse 1.2s ease-in-out 0.45s 2;
+}
+.wheel-card.bonus {
+  box-shadow:
+    0 0 0 4px var(--gold),
+    0 0 28px rgba(244, 211, 94, 0.35),
+    0 16px 40px rgba(0, 0, 0, 0.35);
+}
+@keyframes bonus-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
 }
 .wheel-card.won {
   box-shadow:

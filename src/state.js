@@ -1,5 +1,5 @@
 import { isoWeekKey, londonDateKey, isSchoolNight } from "./week.js";
-import { mergePrizes, mergeResets } from "./prize.js";
+import { mergePrizes, mergeResets, mergeBonus } from "./prize.js";
 
 const STORAGE_KEY = "austin-stickers-v1";
 const COOKIE_NAME = "austin-stickers-fam";
@@ -15,6 +15,8 @@ export function emptyState() {
     updatedAt: Date.now(),
     weeks: {},
     prizes: [],
+    prizeResets: {},
+    prizeBonus: null,
     muteSound: true,
     // local-only fields persisted in localStorage too:
     familyCode: null,
@@ -131,6 +133,7 @@ export function mergeRemote(local, remote) {
   if (!remote) return local;
   const resets = mergeResets(local.prizeResets, remote.prizeResets);
   const prizes = mergePrizes(local.prizes, remote.prizes, resets);
+  const prizeBonus = mergeBonus(local.prizeBonus, remote.prizeBonus, resets, prizes);
   if ((remote.updatedAt || 0) >= (local.updatedAt || 0)) {
     return {
       ...local,
@@ -138,11 +141,12 @@ export function mergeRemote(local, remote) {
       weeks: remote.weeks || {},
       prizes,
       prizeResets: resets,
+      prizeBonus,
       muteSound: remote.muteSound ?? local.muteSound,
       updatedAt: remote.updatedAt || local.updatedAt,
     };
   }
-  return { ...local, prizes, prizeResets: resets };
+  return { ...local, prizes, prizeResets: resets, prizeBonus };
 }
 
 export function ensureWeek(state, weekKey) {

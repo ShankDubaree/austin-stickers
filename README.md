@@ -24,7 +24,7 @@ Filled sticker slots show **sea creatures** (same set as the homework app). Kid 
 2. In **Parent mode**, copy **Austin’s tablet link** (includes `kid.html?family=…&id=…`).
 3. On **Austin's Fire tablet**, open that dedicated link (view-only — no join/PIN). Pin it to the home screen.
 4. On the phone: tap **Parent** → enter PIN → award stickers.
-5. On the tablet: leave `kid.html` open; stickers poll about every 45s while visible. At **20/20** the prize wheel unlocks (one spin per week; wins sync into the prize log).
+5. On the tablet: leave `kid.html` open; stickers poll about every 45s while visible. At **20/20** the prize wheel unlocks (one spin per week; wins sync into the prize log). The wheel has Robux, V-Bucks, Spin again (double prize), £5 Cash, and a Zoo Trip.
 
 Main app: **https://shankdubaree.github.io/austin-stickers/**  
 Kid (tablet) example: **https://shankdubaree.github.io/austin-stickers/kid.html?family=CODE&id=REMOTE_ID**
